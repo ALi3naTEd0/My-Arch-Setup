@@ -558,7 +558,7 @@ if [ ! -f "$C/uwsm/env-hyprland.d/70-browser.sh" ]; then
     echo "   [ok] BROWSER=zen-browser"
 else echo "   [skip] 70-browser.sh already exists"; fi
 
-echo "== 14. Update command and check interval (config.json) =="
+echo "== 14. Update command, check interval and night light (config.json) =="
 python3 - <<'PY'
 import json, os, shutil
 p = os.path.expanduser("~/.config/illogical-impulse/config.json")
@@ -588,6 +588,14 @@ if d.get("apps", {}).get("update") != cmd:
 # 120 min leaves the counter so stale it looks broken.
 if d.get("updates", {}).get("checkInterval") != 30:
     d.setdefault("updates", {})["checkInterval"] = 30; changed.append("checkInterval")
+# Night light. end-4 ships light.night.automatic = true (5000 K, 19:00-06:30),
+# so every evening the whole screen turns yellow, and on a TV that reads as
+# "the TV's colours are off" rather than as a shell feature. It cost a detour
+# into the LG's picture settings on 2026-12-01. Off; the sidebar toggle still
+# turns it on by hand.
+if d.get("light", {}).get("night", {}).get("automatic") is not False:
+    d.setdefault("light", {}).setdefault("night", {})["automatic"] = False
+    changed.append("light.night.automatic=false")
 if changed:
     shutil.copy(p, p + ".bak-updates")
     json.dump(d, open(p, "w"), indent=2)
