@@ -4,37 +4,43 @@ One indicator end-4's `ii` panel family doesn't ship. It lives under
 `~/.config/quickshell/ii/`, which `./setup install` overwrites — step 9
 of [`end4-post-install.sh`](../scripts/end4-post-install.sh) puts it back.
 
-Source files are kept in [`quickshell/`](../quickshell) so a fresh machine can
-copy them straight in.
+The source is the `main` branch of
+[the dots fork](https://github.com/ALi3naTEd0/dots-hyprland), and the step
+downloads it from there. The copy in [`quickshell/`](../quickshell) is the older,
+simpler version, kept for reference; nothing installs it.
 
 ---
 
 ## Updates indicator
 
 `waffle` has `UpdatesButton.qml`; `ii` has nothing, even though the `Updates`
-service runs in both. Only the presentation was missing.
+service runs in both.
 
 | File | What |
 |---|---|
-| `modules/ii/bar/UpdatesIndicator.qml` | icon + pending count |
+| `modules/ii/bar/UpdatesIndicator.qml` | icon + pending count (new file) |
 | `modules/ii/bar/BarContent.qml` | insertion into the indicator row |
-| `services/Updates.qml` | one-line change so the count includes the AUR |
+| `services/Updates.qml` | optional AUR and Flatpak sources; counts again after every transaction |
+| `modules/common/Config.qml` | the `updates.aurHelper` and `updates.includeFlatpak` options |
+| `modules/settings/ServicesConfig.qml` | the updates section in Settings → Services |
+| `modules/waffle/bar/UpdatesButton.qml` | same update command as `ii` |
 
-```qml
-readonly property bool shouldShow: Updates.available && Updates.count > 0
-```
+**All six or none.** The service reads options that only exist in the fork's
+`Config.qml`. A file is replaced only while it is still the upstream version the
+fork was built on (`FORK_BASE` in the script); if upstream changed one, the step
+warns and installs nothing until the fork is rebased.
 
-Deliberately different from `waffle`, which only shows the button past
-`adviseUpdateThreshold` (75) — you don't find out until weeks of neglect. The
-thresholds still drive the colour.
+**The AUR is off until you choose a helper** in Settings → Services. With
+`updates.aurHelper` empty, only the official repos are counted.
 
-Left click runs `Config.options.apps.update`, then re-queries every 30 s for ten
-minutes so the icon disappears on its own. Right click checks now.
+Left click runs the update command. The count refreshes by itself a few seconds
+after any pacman transaction, wherever it was run from, because the service
+watches `/var/log/pacman.log`.
 
 ### What it runs
 
 ```json
-"update": "kitty ~/.local/bin/end4-update"
+"update": "kitty --start-as=normal ~/.local/bin/end4-update"
 ```
 
 The stock command is `pkexec pacman -Syu` inside fish, which **cannot work**:
@@ -68,7 +74,8 @@ Two details worth keeping:
 `UpdatesIndicator` runs the string through `bash -c`, so `~` expands.
 
 > If the icon isn't there, check there's actually something pending:
-> `{ checkupdates; yay -Qua; } | wc -l`. It hides at zero by design.
+> `checkupdates | wc -l`, plus `paru -Qua | wc -l` if an AUR helper is selected. It
+> hides at zero by design.
 
 ---
 

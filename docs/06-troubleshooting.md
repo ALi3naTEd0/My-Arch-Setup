@@ -1085,13 +1085,13 @@ ssh host 'sudo sed -i "s/^Session=hyprland$/Session=hyprland-uwsm/" /etc/sddm.co
 
 ## A keybind works locally but not over VNC/RDP
 
-`SUPER+A` opens the launcher when you sit at the machine, and does nothing — or
-opens the *client's* launcher — when you reach it over VNC. The server looks
+`SUPER+A` opens the left sidebar when you sit at the machine, and does nothing —
+or opens the *client's* sidebar — when you reach it over VNC. The server looks
 innocent:
 
 ```bash
 hyprctl -j binds | python3 -c "import json,sys; [print(b) for b in json.load(sys.stdin) if b['key']=='A']"
-# modmask=64 key=A desc=Shell: Toggle search     <- correct, and loaded
+# modmask=64 key=A desc=Shell: Toggle left sidebar     <- correct, and loaded
 ```
 
 **The compositor on the client side eats it first.** Global keybinds belong to
@@ -1105,10 +1105,10 @@ Fix it in the client, not the server: turn on **keyboard grab** (Remmina:
 grabbed the local binds are suspended and everything is forwarded. That also
 fixes `SUPER+B`, `SUPER+O` and the workspace keys, which collide the same way.
 
-Worth knowing because step 7 of
-[`end4-post-install.sh`](../scripts/end4-post-install.sh) exists for the
-neighbouring problem — a bare `SUPER` tap is not transmitted over VNC at all,
-which is why the launcher was moved to `SUPER+A` in the first place.
+A bare `SUPER` tap used to be a separate problem: it did not arrive over VNC at
+all, so step 7 of [`end4-post-install.sh`](../scripts/end4-post-install.sh) put
+the launcher on `SUPER+A`. The tap works now and the step was removed on
+2026-11-09.
 
 ---
 
@@ -1157,8 +1157,16 @@ end-4's stock `apps.update` doesn't work and has to be swapped for `sudo` or
 `yay` inside a kitty.
 
 **The updates indicator doesn't appear** when there is nothing pending:
-`shouldShow: Updates.available && Updates.count > 0`. Check with
-`{ checkupdates; yay -Qua; } | wc -l` before assuming it's broken.
+it hides at zero by design. Check with `checkupdates | wc -l` before assuming
+it's broken. AUR packages count only if Settings → Services has an AUR helper
+selected (`updates.aurHelper`).
+
+**The weather widget shows 0, or `--°`, after login.** Quickshell starts before
+the network: on the Titan the first fetch ran about a second before the ethernet
+link came up, and DHCP took up to 30 s more. Upstream drops the empty response
+and waits ten minutes. Step 15b installs a version that retries after 5 s,
+doubling up to 6 times, and shows `--°` until data arrives. If it stays at `--°`,
+check that the service answers: `curl -4 -m 10 'https://wttr.in/?format=3'`.
 
 **Keyboard backlight:** if `brightnessctl --list` and `/sys/class/leds/` show no
 `kbd_backlight`, the firmware doesn't expose it. The Pavilion 13-an1xxx loads
