@@ -1156,9 +1156,10 @@ done
 end-4's stock `apps.update` doesn't work and has to be swapped for `sudo` or
 `yay` inside a kitty.
 
-**The updates indicator doesn't appear** when there is nothing pending:
-it hides at zero by design. Check with `checkupdates | wc -l` before assuming
-it's broken. AUR packages count only if Settings → Services has an AUR helper
+**The updates indicator doesn't appear** until the count passes
+`updates.adviseUpdateThreshold`, which end-4 ships at 75. Set it to 0 in
+`~/.config/illogical-impulse/config.json` to see it from the first pending
+package. Check with `checkupdates | wc -l` before assuming it's broken. AUR packages count only if Settings → Services has an AUR helper
 selected (`updates.aurHelper`).
 
 **The weather widget shows 0, or `--°`, after login.** Quickshell starts before

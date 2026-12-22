@@ -33,6 +33,10 @@ warns and installs nothing until the fork is rebased.
 **The AUR is off until you choose a helper** in Settings → Services. With
 `updates.aurHelper` empty, only the official repos are counted.
 
+**It shows only above `updates.adviseUpdateThreshold`**, which end-4 ships at 75.
+The Titan has it at 0, so it appears from the first pending package. The
+post-install does not set it.
+
 Left click runs the update command. The count refreshes by itself a few seconds
 after any pacman transaction, wherever it was run from, because the service
 watches `/var/log/pacman.log`.
@@ -75,7 +79,7 @@ Two details worth keeping:
 
 > If the icon isn't there, check there's actually something pending:
 > `checkupdates | wc -l`, plus `paru -Qua | wc -l` if an AUR helper is selected. It
-> hides at zero by design.
+> stays hidden until the count passes the threshold above.
 
 ---
 
