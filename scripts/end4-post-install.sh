@@ -235,14 +235,11 @@ if [ -f "$NG" ] && ! grep -q 'expanded: popup' "$NG"; then
         || echo "   [FAIL] 'property bool expanded: false' not found -- check by hand"
 else echo "   [skip] already applied (or NotificationGroup.qml missing)"; fi
 
-echo "== 7. SUPER+A opens the launcher (a bare SUPER tap does not travel over VNC) =="
-KB="$C/hypr/hyprland/keybinds.lua"
-if [ -f "$KB" ] && ! grep -q 'SUPER + A", hl.dsp.global("quickshell:searchToggle"' "$KB"; then
-    sed -i 's|^hl.bind("SUPER + A", hl.dsp.global("quickshell:sidebarLeftToggle").*$|-- SUPER+A opens search: tapping SUPER alone (SUPER+SUPER_L) is not transmitted\n-- over VNC. The left sidebar stays on SUPER+B and SUPER+O, which did the same.\nhl.bind("SUPER + A", hl.dsp.global("quickshell:searchToggle"), { description = "Shell: Toggle search" })|' "$KB"
-    grep -q 'SUPER + A", hl.dsp.global("quickshell:searchToggle"' "$KB" \
-        && echo "   [ok] SUPER+A = launcher (sidebar remains on SUPER+B / SUPER+O)" \
-        || echo "   [FAIL] original bind not found -- check by hand"
-else echo "   [skip] already applied"; fi
+echo "== 7. SUPER+A opens the launcher (REMOVED) =="
+# Removed 2026-11-09. It existed because a bare SUPER tap did not reach the
+# compositor over VNC, so SUPER+A stood in for it. The bare tap now works, so
+# SUPER+A goes back to upstream's left sidebar. Nothing to clean up: updating
+# the dots restores keybinds.lua from upstream.
 
 echo "== 8. kitty colors =="
 # end-4 generates the terminal palette itself (scripts/colors/), and that is what
@@ -295,140 +292,57 @@ PYEOF
                          || echo "   [skip] already using end-4's palette"
 fi
 
-echo "== 9. Updates indicator in the bar (the ii panel family ships none) =="
-UI="$QS/modules/ii/bar/UpdatesIndicator.qml"
-if [ -d "$QS/modules/ii/bar" ] && [ ! -f "$UI" ]; then
-    cat > "$UI" <<'QML'
-import qs
-import qs.services
-import qs.modules.common
-import qs.modules.common.widgets
-import QtQuick
-import QtQuick.Layouts
-import Quickshell
+echo "== 9. Updates indicator and settings, from the fork =="
+# end-4's ii bar has no updates indicator and its settings section is commented
+# out. The fork ALi3naTEd0/dots-hyprland carries both, plus optional AUR and
+# Flatpak sources and a re-count after every transaction (fork PRs #1-#4).
+# Updating the dots puts upstream's files back, so this fetches them again.
+#
+# A file is replaced only while it is still exactly the upstream version the
+# fork was built on (FORK_BASE). If upstream changed one since, copying the
+# fork's over it would drop that change, so nothing is installed and the fork
+# needs rebasing first. All or nothing: the service reads config options that
+# only exist in the fork's Config.qml.
+#
+# Replaces the old steps 9 and 10, which patched in a simpler local version.
+FORK_RAW="https://raw.githubusercontent.com/ALi3naTEd0/dots-hyprland"
+FORK_REF="main"
+FORK_BASE="2f2a376fdb2ad738bf55f693dd0b474b64bb0ab8"
+FORK_PATH="dots/.config/quickshell/ii"
+FORK_FILES="services/Updates.qml modules/ii/bar/BarContent.qml modules/settings/ServicesConfig.qml modules/common/Config.qml modules/waffle/bar/UpdatesButton.qml modules/ii/bar/UpdatesIndicator.qml"
+FORK_TMP=$(mktemp -d)
+fork_ok=1
+fork_todo=""
+for f in $FORK_FILES; do
+    mkdir -p "$FORK_TMP/new/$(dirname "$f")"
+    if ! curl -fsS -m 30 -o "$FORK_TMP/new/$f" "$FORK_RAW/$FORK_REF/$FORK_PATH/$f"; then
+        echo "   [FAIL] could not download $f (offline?)"; fork_ok=0; break
+    fi
+    dst="$QS/$f"
+    if [ -f "$dst" ] && cmp -s "$FORK_TMP/new/$f" "$dst"; then continue; fi
+    fork_todo="$fork_todo $f"
+    # UpdatesIndicator.qml does not exist upstream, so there is nothing to protect
+    [ "$f" = "modules/ii/bar/UpdatesIndicator.qml" ] && continue
+    [ -f "$dst" ] || continue
+    if ! curl -fsS -m 30 -o "$FORK_TMP/base" "$FORK_RAW/$FORK_BASE/$FORK_PATH/$f" || ! cmp -s "$FORK_TMP/base" "$dst"; then
+        echo "   [WARN] $f is not the upstream version the fork is based on -- upstream changed it?"
+        fork_ok=0
+    fi
+done
+if [ "$fork_ok" != 1 ]; then
+    echo "   [skip] nothing installed; rebase the fork on upstream and update FORK_BASE"
+elif [ -z "$fork_todo" ]; then
+    echo "   [skip] already from the fork"
+else
+    for f in $fork_todo; do mkdir -p "$QS/$(dirname "$f")"; cp "$FORK_TMP/new/$f" "$QS/$f"; done
+    echo "   [ok] installed from the fork:$fork_todo"
+    echo "        set updates.aurHelper / includeFlatpak in Settings > Services"
+fi
+rm -rf "$FORK_TMP"
 
-// Pending-updates indicator for the `ii` panel family.
-// The `waffle` family already has its UpdatesButton; the Updates service is
-// shared, so only the presentation is needed here.
-Item {
-    id: root
-
-    property color color: Appearance.colors.colOnLayer1
-    // Visible with any pending update. waffle only shows it past
-    // adviseUpdateThreshold (75): you don't find out until you've gone weeks
-    // without updating. The thresholds are still used for the color.
-    readonly property bool shouldShow: Updates.available && Updates.count > 0
-    readonly property color effectiveColor: Updates.updateStronglyAdvised ? Appearance.colors.colOnSecondaryContainer : root.color
-
-    implicitWidth: rowLayout.implicitWidth
-    implicitHeight: rowLayout.implicitHeight
-
-    RowLayout {
-        id: rowLayout
-        anchors.centerIn: parent
-        spacing: 4
-
-        MaterialSymbol {
-            text: "sync"
-            iconSize: Appearance.font.pixelSize.larger
-            color: root.effectiveColor
-        }
-
-        StyledText {
-            text: Updates.count
-            font.pixelSize: Appearance.font.pixelSize.smaller
-            color: root.effectiveColor
-        }
-    }
-
-    // After launching the update the counter is stale until the next
-    // checkInterval. Re-query so the icon disappears on its own.
-    Timer {
-        id: recheckTimer
-        interval: 30000
-        repeat: true
-        property int remaining: 0
-        onTriggered: {
-            Updates.refresh();
-            remaining--;
-            if (remaining <= 0) stop();
-        }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton) {
-                Updates.refresh(); // right click: check now
-                return;
-            }
-            Quickshell.execDetached(["bash", "-c", Config.options.apps.update]);
-            recheckTimer.remaining = 20; // ~10 min of re-checks
-            recheckTimer.restart();
-        }
-    }
-}
-QML
-    echo "   [ok] UpdatesIndicator.qml created"
-else echo "   [skip] already exists (or modules/ii/bar missing)"; fi
-
-# Insert it into the bar indicator row
-python3 - "$QS" <<'PY'
-import os, sys
-p = os.path.join(sys.argv[1], "modules/ii/bar/BarContent.qml")
-if not os.path.isfile(p):
-    print("   [skip] BarContent.qml missing"); raise SystemExit
-s = open(p).read()
-old = """                    HyprlandXkbIndicator {
-                        Layout.alignment: Qt.AlignVCenter
-                        Layout.rightMargin: indicatorsRowLayout.realSpacing
-                        color: rightSidebarButton.colText
-                    }"""
-new = """                    Revealer {
-                        reveal: updatesIndicator.shouldShow
-                        Layout.fillHeight: true
-                        Layout.rightMargin: reveal ? indicatorsRowLayout.realSpacing : 0
-                        implicitHeight: reveal ? updatesIndicator.implicitHeight : 0
-                        implicitWidth: reveal ? updatesIndicator.implicitWidth : 0
-                        Behavior on Layout.rightMargin {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        UpdatesIndicator {
-                            id: updatesIndicator
-                            color: rightSidebarButton.colText
-                        }
-                    }
-""" + old
-if "UpdatesIndicator" in s:
-    print("   [skip] already inserted into BarContent.qml")
-elif old not in s:
-    print("   [FAIL] pattern not found in BarContent.qml - check by hand")
-else:
-    open(p, "w").write(s.replace(old, new, 1))
-    print("   [ok] inserted into BarContent.qml")
-PY
-
-echo "== 10. The updates counter ignores the AUR =="
-python3 - "$QS" <<'PY'
-import os, shutil, sys
-p = os.path.join(sys.argv[1], "services/Updates.qml")
-if not os.path.isfile(p):
-    print("   [skip] Updates.qml missing"); raise SystemExit
-s = open(p).read()
-old = 'command: ["bash", "-c", "checkupdates | wc -l"]'
-new = 'command: ["bash", "-c", "{ checkupdates; yay -Qua 2>/dev/null; } | wc -l"]'
-if new in s:
-    print("   [skip] already counts the AUR")
-elif old not in s:
-    print("   [FAIL] pattern not found - check by hand")
-else:
-    shutil.copy(p, p + ".bak-aur")
-    open(p, "w").write(s.replace(old, new, 1))
-    print("   [ok] counter now sums repos + AUR")
-PY
-command -v yay >/dev/null || echo "   [WARN]yay is not installed; the AUR count will return 0"
+echo "== 10. The updates counter ignores the AUR (REMOVED) =="
+# Removed 2026-11-09: folded into step 9. The fork's service counts the AUR
+# through updates.aurHelper instead of a hard-coded `yay -Qua`.
 
 echo "== 11. Prompt: use end-4's, not HyDE's =="
 # HyDE sources ~/.config/zsh/prompt.zsh and honours what it returns: with
@@ -652,6 +566,36 @@ else:
     open(p, "w").write(s.replace(old, new, 1))
     print("   [ok] concurrency capped at nproc (backup .bak-oom)")
 PY
+
+echo "== 15b. Weather widget: retry instead of sitting at 0 =="
+# Restored 2026-12-22 (it had been removed 2026-11-09).
+# Quickshell starts before the network is up: on Titan the first fetch runs a
+# second before the ethernet link and up to 30s before DHCP answers. Upstream
+# drops the empty response and waits a full fetchInterval (10 min) showing 0.
+#
+# The change lives in the branch fix/weather-startup of the dots fork, not here.
+# It is fetched apart from step 9 so that upstream touching one of the updates
+# files does not hold this one back. Same rule as there: the installed file is
+# replaced only while it is still the upstream version the branch started from.
+WEATHER_REF="fix/weather-startup"
+WEATHER_F="services/Weather.qml"
+WEATHER_TMP=$(mktemp -d)
+if [ ! -f "$QS/$WEATHER_F" ]; then
+    echo "   [skip] Weather.qml missing"
+elif ! curl -fsS -m 30 -o "$WEATHER_TMP/new" "$FORK_RAW/$WEATHER_REF/$FORK_PATH/$WEATHER_F" \
+  || ! curl -fsS -m 30 -o "$WEATHER_TMP/base" "$FORK_RAW/$FORK_BASE/$FORK_PATH/$WEATHER_F"; then
+    echo "   [FAIL] could not download $WEATHER_F (offline?)"
+elif cmp -s "$WEATHER_TMP/new" "$QS/$WEATHER_F"; then
+    echo "   [skip] already from the fork"
+elif ! cmp -s "$WEATHER_TMP/base" "$QS/$WEATHER_F"; then
+    echo "   [WARN] $WEATHER_F is not the upstream version the branch is based on -- upstream changed it?"
+    echo "   [skip] nothing installed; rebase $WEATHER_REF on upstream and update FORK_BASE"
+else
+    cp "$QS/$WEATHER_F" "$QS/$WEATHER_F.bak-weather"
+    cp "$WEATHER_TMP/new" "$QS/$WEATHER_F"
+    echo "   [ok] failed fetches are retried (backup .bak-weather)"
+fi
+rm -rf "$WEATHER_TMP"
 
 echo "== 16. AI agent usage indicator (REMOVED) =="
 # Removed 2026-09-15. The quota it existed to show never worked here.
@@ -1114,12 +1058,151 @@ else:
 PYEOF
 fi
 
+echo "== 22. Notification icons sent as a file:// path =="
+# The Desktop Notifications spec says app_icon may be EITHER a name in the icon
+# theme OR a URI, and that file:// is the one scheme that must be supported.
+# end-4 only ever treats it as a name:
+#
+#     source: Quickshell.iconPath(root.appIcon, "image-missing")
+#
+# iconPath() resolves theme names. Handed a URI it finds nothing and falls back
+# to the image-missing glyph, so the notification arrives with a broken icon.
+# It looks like a rendering failure; it is the fallback path doing its job.
+#
+# Any Electron app that ships its icon inside its own prefix instead of
+# installing it into the theme hits this. Claude Desktop sends
+# file:///usr/lib/claude-desktop/resources/icon.png. Captured with:
+#     dbus-monitor --session \
+#       "interface='org.freedesktop.Notifications',member='Notify'"
+#
+# The second branch below (a bare absolute path, no scheme) goes past what the
+# spec requires, but some senders do it and tolerating it costs one line.
+#
+# Note: Qt caches icon lookups per process, failures included. Installing an
+# icon that quickshell has already failed to resolve changes nothing until the
+# process restarts -- qs -c ii kill, then relaunch.
+python3 - <<'NOTIFICONEOF'
+import os
+p = os.path.expanduser("~/.config/quickshell/ii/modules/common/widgets/NotificationAppIcon.qml")
+if not os.path.isfile(p):
+    print("   [skip] NotificationAppIcon.qml missing"); raise SystemExit
+s = open(p).read()
+if "resolvedAppIcon" in s:
+    print("   [skip] already patched"); raise SystemExit
+
+anchor = "    property real smallAppIconSize: implicitSize * smallAppIconScale\n"
+old = 'Quickshell.iconPath(root.appIcon, "image-missing")'
+if s.count(anchor) != 1 or s.count(old) != 2:
+    print("   [FAIL] upstream shape changed -- patch by hand"); raise SystemExit
+
+s = s.replace(anchor, anchor + """
+    // app_icon may be a freedesktop icon name or a file:// URI; iconPath() only resolves names
+    readonly property string resolvedAppIcon: {
+        const icon = String(root.appIcon ?? "")
+        if (icon.startsWith("file:/")) return icon
+        if (icon.startsWith("/")) return `file://${icon}`
+        return Quickshell.iconPath(icon, "image-missing")
+    }
+""")
+s = s.replace(old, "root.resolvedAppIcon")
+open(p, "w").write(s)
+print("   [ok] app_icon file:// URIs and absolute paths now render")
+NOTIFICONEOF
+
+echo "== 23. Shadow render_power out of range on Hyprland 0.57 =="
+# Hyprland 0.57 turned the config ranges into hard limits. end-4 ships
+# decoration.shadow.render_power = 10; the valid range is [1,4]. Hyprland now
+# refuses the value, keeps its own default, and paints a red error banner across
+# the top of the screen, over the bar:
+#
+#   /home/x/.config/hypr/hyprland/general.lua:39: error setting
+#   'decoration.shadow.render_power': value 10 is more than the maximum of 4
+#
+# The reported line number points at an hl.config() call, not at the offending
+# key, which sends you looking in the wrong place. Confirm with
+# `hyprctl getoption decoration:shadow:render_power`: "set: false" means the
+# value was rejected.
+#
+# Upstream PR end-4/dots-hyprland#3723 does exactly this change and is still
+# open; #3727 was a duplicate, closed. Drop this step once either lands.
+GEN="$C/hypr/hyprland/general.lua"
+if [ ! -f "$GEN" ]; then
+    echo "   [skip] general.lua missing"
+elif ! grep -q 'render_power = 10,' "$GEN"; then
+    echo "   [skip] already applied (or upstream fixed it)"
+else
+    sed -i 's/^\( *\)render_power = 10,$/\1render_power = 4,/' "$GEN"
+    grep -q 'render_power = 4,' "$GEN" \
+        && echo "   [ok] render_power 10 -> 4 (reload Hyprland to clear the banner)" \
+        || echo "   [FAIL] substitution did not apply -- check by hand"
+fi
+
+echo "== 24. Super+<key> combos also toggle search on release =="
+# Since the Lua port (upstream commit 010f070e), any Super combo -- Super+1,
+# Super+Tab, Super+A, Super+drag, Super+scroll -- also toggles search when Super
+# is released. Two visible symptoms:
+#
+#   - Super+1 switches workspace, then search pops open and stays there.
+#   - Super+A opens search, then the release toggles it shut: it looks dead.
+#
+# quickshell's searchToggleRelease toggles on release unless
+# searchToggleReleaseInterrupt fired first. The old .conf drove that interrupt
+# with a catchall bind; catchall is rejected outside submaps, so the Lua port
+# dropped it and nothing replaced it. Nothing in Hyprland calls the interrupt.
+#
+# This applies upstream PR end-4/dots-hyprland#3725: toggle search from a native
+# Hyprland release bind instead. Hyprland already skips release binds when
+# another key or mouse button was pressed while Super was held; scrolling does
+# not count, so two non-consuming wheel binds clear the flag.
+#
+# #3724 is the competing PR. It listens to the keyboard only, so Super+drag and
+# Super+scroll -- both bound here -- would still pop search. Issue #3728.
+# Drop this step once either lands upstream.
+python3 - <<'SUPERTAPEOF'
+import os
+p = os.path.expanduser("~/.config/hypr/hyprland/keybinds.lua")
+if not os.path.isfile(p):
+    print("   [skip] keybinds.lua missing"); raise SystemExit
+s = open(p).read()
+if "superTapOnly" in s:
+    print("   [skip] already applied"); raise SystemExit
+if '" search toggle' in s and "release = true" in s:
+    print("   [skip] upstream fixed it (#3726) -- check that Super+scroll does not open search")
+    raise SystemExit
+
+old = """hl.bind("SUPER + SUPER_L", hl.dsp.global("quickshell:searchToggleRelease"), { description = "Shell: Toggle search" })
+hl.bind("SUPER + SUPER_R", hl.dsp.global("quickshell:searchToggleRelease"))
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd(qsIsAlive .. " || pkill fuzzel || fuzzel"))
+hl.bind("SUPER + SUPER_R", hl.dsp.exec_cmd(qsIsAlive .. " || pkill fuzzel || fuzzel"))
+"""
+new = """-- Toggle search on a lone Super tap. Release binds are skipped by Hyprland if another key
+-- was pressed while Super was held; scrolling doesn't count, so track that here
+local superTapOnly = false
+local function toggleSearchOnSuperRelease()
+    if not superTapOnly then return end
+    hl.exec_cmd(qsIpcCall .. " search toggle || pkill fuzzel || fuzzel")
+end
+hl.bind("SUPER + SUPER_L", function() superTapOnly = true end)
+hl.bind("SUPER + SUPER_R", function() superTapOnly = true end)
+hl.bind("SUPER + SUPER_L", toggleSearchOnSuperRelease, { release = true, description = "Shell: Toggle search" })
+hl.bind("SUPER + SUPER_R", toggleSearchOnSuperRelease, { release = true })
+hl.bind("mouse_up", function() superTapOnly = false end, { ignore_mods = true, non_consuming = true })
+hl.bind("mouse_down", function() superTapOnly = false end, { ignore_mods = true, non_consuming = true })
+"""
+if s.count(old) != 1:
+    print("   [FAIL] upstream shape changed -- patch by hand"); raise SystemExit
+open(p, "w").write(s.replace(old, new))
+print("   [ok] lone Super tap only; reload Hyprland")
+SUPERTAPEOF
+
 echo
 echo "== Final check: terminal palette =="
 # The real verdict, after every step that writes the theme has run. Step 18
 # reports an intermediate state and 20/21 regenerate after it, so only this is
 # worth acting on.
 KT="$HOME/.local/state/quickshell/user/generated/terminal/kitty-theme.conf"
+# The palette is regenerated in the background; give it up to 15s to land
+for _ in $(seq 30); do [ -f "$KT" ] && ! grep -q '\$' "$KT" && break; sleep 0.5; done
 if [ ! -f "$KT" ]; then
     echo "   [WARN] $KT does not exist"
 elif grep -q '\$' "$KT" 2>/dev/null; then
