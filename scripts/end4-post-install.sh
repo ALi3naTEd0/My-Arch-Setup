@@ -298,12 +298,14 @@ echo "== 9. Updates and Claude usage indicators, from the fork =="
 # Flatpak sources and a re-count after every transaction (fork PRs #1-#4).
 # Updating the dots puts upstream's files back, so this fetches them again.
 #
-# They come from the branch feat/ii-claude-usage: the fork's main plus the Claude
-# usage robot. One branch for both because both add an entry to BarContent.qml.
+# They come from the branch feat/ii-claude-usage, which stacks the Claude usage
+# robot on the updates branches (feat/ii-updates-indicator, feat/updates-sources,
+# feat/updates-refresh): both add an entry to BarContent.qml. Nothing is read from
+# the fork's main.
 #
 # A file is replaced only while it is still exactly the upstream version the
-# fork was built on (FORK_BASE), or the fork's own main, which is what machines
-# set up before the robot have. If upstream changed one since, copying the
+# fork was built on (FORK_BASE), or the fork's version from before the robot
+# (FORK_PREV), which is what machines set up earlier have. If upstream changed one since, copying the
 # fork's over it would drop that change, so nothing is installed and the fork
 # needs rebasing first. All or nothing: the service reads config options that
 # only exist in the fork's Config.qml.
@@ -311,7 +313,7 @@ echo "== 9. Updates and Claude usage indicators, from the fork =="
 # Replaces the old steps 9 and 10, which patched in a simpler local version.
 FORK_RAW="https://raw.githubusercontent.com/ALi3naTEd0/dots-hyprland"
 FORK_REF="feat/ii-claude-usage"
-FORK_PREV="main"
+FORK_PREV="c9d37706a63da4c9b5bf2bdc14efd0c9261352d2"
 FORK_BASE="2f2a376fdb2ad738bf55f693dd0b474b64bb0ab8"
 FORK_PATH="dots/.config/quickshell/ii"
 # These do not exist upstream, so there is nothing to protect

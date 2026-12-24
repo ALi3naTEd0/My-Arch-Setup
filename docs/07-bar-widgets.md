@@ -6,9 +6,10 @@ of [`end4-post-install.sh`](../scripts/end4-post-install.sh) puts them back.
 
 The source is the
 [`feat/ii-claude-usage`](https://github.com/ALi3naTEd0/dots-hyprland/tree/feat/ii-claude-usage)
-branch of the dots fork, and the step downloads it from there. That branch is the
-fork's `main` (updates indicator) plus the Claude robot; both add an entry to
-`BarContent.qml`, so they travel together. The copy in [`quickshell/`](../quickshell) is the older,
+branch of the dots fork, and the step downloads it from there. That branch
+stacks the Claude robot on the updates ones (`feat/ii-updates-indicator`,
+`feat/updates-sources`, `feat/updates-refresh`); both add an entry to
+`BarContent.qml`, so they travel together. Nothing is read from the fork's `main`. The copy in [`quickshell/`](../quickshell) is the older,
 simpler version, kept for reference; nothing installs it.
 
 ---
@@ -29,7 +30,7 @@ service runs in both.
 
 **All six or none.** The service reads options that only exist in the fork's
 `Config.qml`. A file is replaced only while it is still the upstream version the
-fork was built on (`FORK_BASE` in the script) or the one in the fork's `main`; if upstream changed one, the step
+fork was built on (`FORK_BASE` in the script) or the fork's version from before the robot (`FORK_PREV`); if upstream changed one, the step
 warns and installs nothing until the fork is rebased.
 
 **The AUR is off until you choose a helper** in Settings → Services. With
