@@ -1,12 +1,14 @@
 # Bar widgets
 
-One indicator end-4's `ii` panel family doesn't ship. It lives under
+Two indicators end-4's `ii` panel family doesn't ship. They live under
 `~/.config/quickshell/ii/`, which `./setup install` overwrites — step 9
-of [`end4-post-install.sh`](../scripts/end4-post-install.sh) puts it back.
+of [`end4-post-install.sh`](../scripts/end4-post-install.sh) puts them back.
 
-The source is the `main` branch of
-[the dots fork](https://github.com/ALi3naTEd0/dots-hyprland), and the step
-downloads it from there. The copy in [`quickshell/`](../quickshell) is the older,
+The source is the
+[`feat/ii-claude-usage`](https://github.com/ALi3naTEd0/dots-hyprland/tree/feat/ii-claude-usage)
+branch of the dots fork, and the step downloads it from there. That branch is the
+fork's `main` (updates indicator) plus the Claude robot; both add an entry to
+`BarContent.qml`, so they travel together. The copy in [`quickshell/`](../quickshell) is the older,
 simpler version, kept for reference; nothing installs it.
 
 ---
@@ -27,7 +29,7 @@ service runs in both.
 
 **All six or none.** The service reads options that only exist in the fork's
 `Config.qml`. A file is replaced only while it is still the upstream version the
-fork was built on (`FORK_BASE` in the script); if upstream changed one, the step
+fork was built on (`FORK_BASE` in the script) or the one in the fork's `main`; if upstream changed one, the step
 warns and installs nothing until the fork is rebased.
 
 **The AUR is off until you choose a helper** in Settings → Services. With
@@ -83,7 +85,34 @@ Two details worth keeping:
 
 ---
 
+## Claude usage
+
+A robot next to the system tray. Hover it to see how much of the 5-hour session
+and of the week is used and when each resets; click to keep the panel open. It
+changes color as a limit gets close, and is hidden where Claude Code is not
+installed.
+
+| File | What |
+|---|---|
+| `scripts/ai/claude-usage.py` | asks Claude Code and prints the limits as JSON |
+| `services/ClaudeUsage.qml` | runs it every 10 minutes, and on hover |
+| `modules/ii/bar/ClaudeUsageIndicator.qml` | the robot |
+| `modules/ii/bar/ClaudeUsagePopup.qml` | the panel |
+| `modules/ii/bar/BarContent.qml` | insertion into the bar |
+
+**The source is `claude -p "/usage"`**, a local command: no model call, no tokens.
+It leaves the figures in `~/.claude.json` under `cachedUsageUtilization`, which is
+what the script reads. That cache is not kept fresh by anything else -- it was five
+days old before the first run -- so reading it without running the command shows
+old numbers. Anything older than an hour is reported as out of date, not shown.
+
+The machine needs its own login: run `claude` once in a terminal.
+
+---
+
 ## AI agent usage — removed 2026-09-15
+
+The first attempt, replaced by the robot above. Kept for what went wrong.
 
 Rate-limit and prompt counts for Claude Code and Codex, ported from
 [Omarchy](https://github.com/basecamp/omarchy). **The quota half never worked
@@ -121,5 +150,5 @@ never appeared. Neither looked like a bug.
 with `hoverEnabled`, not a plain `Item` — the popup silently never opens. And
 `StyledToolTip` has no `content` property; passing one crashes the shell.
 
-Step 16 is now a cleanup: it deletes the QML, the collectors and the cache from
+Step 16 is now a cleanup: it deletes the old `AgentUsage` QML, the collectors and the cache from
 any machine that still carries them.

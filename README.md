@@ -44,7 +44,7 @@ network. See [remote access](docs/03-remote-access.md).
 3. [Remote access](docs/03-remote-access.md): SSH, VNC, RDP, Tailscale
 4. [Swap and hibernation](docs/04-swap-hibernate.md)
 5. [KVM/QEMU](docs/05-kvm-qemu.md) (optional)
-6. [Bar widgets](docs/07-bar-widgets.md): the updates indicator
+6. [Bar widgets](docs/07-bar-widgets.md): the updates indicator and Claude usage
 
 And when something breaks: [troubleshooting](docs/06-troubleshooting.md), which
 collects the real failures of these three machines — not the causes that looked

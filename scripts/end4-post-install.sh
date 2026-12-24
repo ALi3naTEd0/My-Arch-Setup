@@ -292,24 +292,31 @@ PYEOF
                          || echo "   [skip] already using end-4's palette"
 fi
 
-echo "== 9. Updates indicator and settings, from the fork =="
+echo "== 9. Updates and Claude usage indicators, from the fork =="
 # end-4's ii bar has no updates indicator and its settings section is commented
 # out. The fork ALi3naTEd0/dots-hyprland carries both, plus optional AUR and
 # Flatpak sources and a re-count after every transaction (fork PRs #1-#4).
 # Updating the dots puts upstream's files back, so this fetches them again.
 #
+# They come from the branch feat/ii-claude-usage: the fork's main plus the Claude
+# usage robot. One branch for both because both add an entry to BarContent.qml.
+#
 # A file is replaced only while it is still exactly the upstream version the
-# fork was built on (FORK_BASE). If upstream changed one since, copying the
+# fork was built on (FORK_BASE), or the fork's own main, which is what machines
+# set up before the robot have. If upstream changed one since, copying the
 # fork's over it would drop that change, so nothing is installed and the fork
 # needs rebasing first. All or nothing: the service reads config options that
 # only exist in the fork's Config.qml.
 #
 # Replaces the old steps 9 and 10, which patched in a simpler local version.
 FORK_RAW="https://raw.githubusercontent.com/ALi3naTEd0/dots-hyprland"
-FORK_REF="main"
+FORK_REF="feat/ii-claude-usage"
+FORK_PREV="main"
 FORK_BASE="2f2a376fdb2ad738bf55f693dd0b474b64bb0ab8"
 FORK_PATH="dots/.config/quickshell/ii"
-FORK_FILES="services/Updates.qml modules/ii/bar/BarContent.qml modules/settings/ServicesConfig.qml modules/common/Config.qml modules/waffle/bar/UpdatesButton.qml modules/ii/bar/UpdatesIndicator.qml"
+# These do not exist upstream, so there is nothing to protect
+FORK_NEW="modules/ii/bar/UpdatesIndicator.qml services/ClaudeUsage.qml modules/ii/bar/ClaudeUsageIndicator.qml modules/ii/bar/ClaudeUsagePopup.qml scripts/ai/claude-usage.py"
+FORK_FILES="services/Updates.qml modules/ii/bar/BarContent.qml modules/settings/ServicesConfig.qml modules/common/Config.qml modules/waffle/bar/UpdatesButton.qml $FORK_NEW"
 FORK_TMP=$(mktemp -d)
 fork_ok=1
 fork_todo=""
@@ -321,10 +328,15 @@ for f in $FORK_FILES; do
     dst="$QS/$f"
     if [ -f "$dst" ] && cmp -s "$FORK_TMP/new/$f" "$dst"; then continue; fi
     fork_todo="$fork_todo $f"
-    # UpdatesIndicator.qml does not exist upstream, so there is nothing to protect
-    [ "$f" = "modules/ii/bar/UpdatesIndicator.qml" ] && continue
+    case " $FORK_NEW " in *" $f "*) continue ;; esac
     [ -f "$dst" ] || continue
-    if ! curl -fsS -m 30 -o "$FORK_TMP/base" "$FORK_RAW/$FORK_BASE/$FORK_PATH/$f" || ! cmp -s "$FORK_TMP/base" "$dst"; then
+    known=0
+    for ref in "$FORK_BASE" "$FORK_PREV"; do
+        if curl -fsS -m 30 -o "$FORK_TMP/base" "$FORK_RAW/$ref/$FORK_PATH/$f" && cmp -s "$FORK_TMP/base" "$dst"; then
+            known=1; break
+        fi
+    done
+    if [ "$known" != 1 ]; then
         echo "   [WARN] $f is not the upstream version the fork is based on -- upstream changed it?"
         fork_ok=0
     fi
