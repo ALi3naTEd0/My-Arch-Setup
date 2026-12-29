@@ -1209,6 +1209,24 @@ open(p, "w").write(s.replace(old, new))
 print("   [ok] lone Super tap only; reload Hyprland")
 SUPERTAPEOF
 
+echo "== 25. Screenshot editor (swappy) floats =="
+# Up to 1.8.0 swappy's window had a fixed size, and Hyprland floats those on its
+# own. 1.9.0 made it resizable, so it tiles like any other window; its release
+# notes ask for a rule. custom/ survives end-4 updates, so once is enough.
+R="$C/hypr/custom/rules.lua"
+if [ ! -d "$C/hypr/custom" ]; then
+    echo "   [skip] no hypr/custom"
+elif grep -qs 'swappy' "$R"; then
+    echo "   [skip] custom/rules.lua already mentions swappy"
+else
+    cat >> "$R" <<'LUA'
+-- swappy >= 1.9.0 opens resizable, so Hyprland tiles it; keep the screenshot editor floating
+hl.window_rule({match = {class = "^(swappy)$" }, float = true})
+hl.window_rule({match = {class = "^(swappy)$" }, center = true})
+LUA
+    echo "   [ok] rule added to custom/rules.lua; reload Hyprland"
+fi
+
 echo
 echo "== Final check: terminal palette =="
 # The real verdict, after every step that writes the theme has run. Step 18
